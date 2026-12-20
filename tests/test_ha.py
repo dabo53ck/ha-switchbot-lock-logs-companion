@@ -1269,3 +1269,77 @@ async def test_diagnostics_explain_contract_failure_without_transport_secrets(
         await manager.fetch_manual(0, 1)
     assert manager.last_fetch_error is None
     await manager.async_shutdown()
+
+
+async def test_opening_without_credential_is_announced_once_without_retries(
+    hass, parent
+):
+    from types import SimpleNamespace
+
+    from homeassistant.util import dt as dt_util
+
+    _, manager = await setup_coordinator(hass, parent)
+
+    def record(body, timestamp=1700000000):
+        # Ultra Max archives are decoded from raw: the time is in the packet.
+        return parse_response(
+            bytes.fromhex(f"01{timestamp:08x}{body}"),
+            parent.device.id,
+            "lock_ultra_max",
+        )
+
+    face = record("00020f00450306000000")
+    await manager.store.set_user(parent.device.id, 30006, "Kai")
+    await manager.store.append_history(parent.device.id, [face])
+    manager.async_set_updated_data([face])
+    now = int(dt_util.utcnow().timestamp())
+    button = record("00021600000000000000", now - 2)
+    button_unlatch = record("00011640000000000000", now)
+    event = SimpleNamespace(
+        data={
+            "old_state": SimpleNamespace(state="locked"),
+            "new_state": SimpleNamespace(state="unlocked"),
+        }
+    )
+    accesses, opened = [], []
+    remove_access = hass.bus.async_listen("switchbot_lock_logs_access", accesses.append)
+    remove_opening = hass.bus.async_listen("switchbot_lock_logs_opening", opened.append)
+    with patch.object(manager.client, "fetch", return_value=[button]) as fetch:
+        manager.handle_lock_state(event)
+        await manager._live_task
+    await hass.async_block_till_done()
+    # The opening never gains a person, so the first read is enough.
+    fetch.assert_awaited_once_with(0, 1)
+    assert accesses == []
+    assert [
+        (e.data["source_name"], e.data["action_name"], e.data["timestamp"])
+        for e in opened
+    ] == [("button", "unlock", now - 2)]
+    assert opened[0].data["lock_device_id"] == parent.device.id
+    assert opened[0].data["user_name"] is None
+    # The person of the last credential access stays; no user for this opening.
+    sensor = LogSensor(manager, "last_access", parent.device)
+    assert sensor.native_value == "Kai"
+    assert sensor.extra_state_attributes["access_count"] == 1
+    assert [
+        (row["source_name"], row["timestamp"])
+        for row in sensor.extra_state_attributes["openings"]
+    ] == [("button", now - 2)]
+    assert "openings" in sensor._unrecorded_attributes
+    assert LogSensor(manager, "last_user", parent.device).native_value is None
+    # The unlatch of the same opening is not announced again.
+    unlatched = SimpleNamespace(
+        data={
+            "old_state": SimpleNamespace(state="unlocked"),
+            "new_state": SimpleNamespace(state="open"),
+        }
+    )
+    with patch.object(manager.client, "fetch", return_value=[button_unlatch]):
+        manager.handle_lock_state(unlatched)
+        await manager._live_task
+    await hass.async_block_till_done()
+    assert len(opened) == 1
+    assert len(sensor.extra_state_attributes["openings"]) == 1
+    remove_access()
+    remove_opening()
+    await manager.async_shutdown()

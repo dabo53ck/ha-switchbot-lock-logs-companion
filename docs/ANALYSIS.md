@@ -49,18 +49,26 @@ predicted until an app event confirms them; type 7 is not named. The mapping key
 type × 10000 + ID, and `credential_type`, `credential_id` and `credential_hex`
 expose the parts.
 
-Other Ultra Max records observed without credentials, kept as unknown raw events.
-"SwitchBot app" marks meanings shown in the app's event log for the same record:
+Ultra Max openings without a credential use the same sequence with an all-zero
+payload; the action byte names the source. They carry no user, stay out of the
+access view and fire `switchbot_lock_logs_opening` instead. "SwitchBot app" marks
+meanings shown in the app's event log for the same record:
+
+| source, action, value | meaning | source name |
+| --- | --- | --- |
+| `2, 22, 0` then `1, 22, 64` | unlock and unlatch with the lock's own button (SwitchBot app) | `button` |
+| `2, 16, 0` / `1, 16, 64` | unlock and unlatch with the knob (assumed) | `manual` |
+| `2, 1, 0` / `1, 1, 64` | unlock and unlatch from the app or Home Assistant (assumed) | `app` |
+
+Other Ultra Max records observed without credentials, kept as unknown raw events:
 
 | source, action, value | observed meaning |
 | --- | --- |
-| `2, 22, 0` then `1, 22, 64` | unlock and unlatch with the lock's own button (SwitchBot app) |
-| `2, 16, 0` / `1, 16, 64` | unlock and unlatch with the knob (assumed) |
-| `2, 1, 0` / `1, 1, 64` | unlock and unlatch from the app or Home Assistant (assumed) |
 | `3, 128, 0` / `3, 0, 0` | door opened / door closed |
 | `1, 18, 32` | partly locked by auto lock after the door closed (SwitchBot app) |
 | `1, 19, 32` | timed lock |
 | `1, 19, 0` | locked again by relock (SwitchBot app) |
 | `1, 12, 0` | lock command while already locked |
+| `1, 16, 32`, `1, 22, 32`, `1, 22, 0`, `1, 1, 0`, `1, 1, 32` | lock or partial lock with knob, button or app |
 
 Responses to `57001405` are returned newest first.

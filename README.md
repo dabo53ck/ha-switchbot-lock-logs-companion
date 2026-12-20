@@ -68,7 +68,9 @@ The **Last access** entity has `last_access_time` (ISO timestamp),
 `last_access_local` (time in your HA time zone), `last_access_user_id`,
 `history` (newest 100 fingerprint accesses), `access_count` (total accesses) and
 `sync_pending` (a new access is being fetched). The archive continues growing
-beyond the 100 entries exposed in the entity.
+beyond the 100 entries exposed in the entity. `openings` lists the newest 20
+openings without a person (Lock Ultra Max: `button`, `manual` knob, `app`) with
+`source_name`, `action_name`, `timestamp` and `time`.
 
 When HA detects an unlock, the integration starts a small Bluetooth history
 request immediately and retries delayed records. No separate automation is
@@ -116,6 +118,10 @@ access, including repeated accesses by the same person. The event contains
 have multiple locks. A state trigger on the entity's **`last_access_time`**
 attribute is another option; the name alone does not change when the same user
 opens twice.
+
+**`switchbot_lock_logs_opening`** fires for a live opening without a person, for
+example from inside with the lock's button. `source_name` is `button`, `manual`
+(knob) or `app` (app or Home Assistant). It is not shown in Activity.
 
 Under **Developer tools → Actions**:
 
@@ -213,6 +219,9 @@ Die Entität **Letzter Zutritt** enthält `last_access_time` (ISO-Zeitstempel),
 `last_access_user_id`, `history` (neueste 100 Fingerabdruck-Zutritte),
 `access_count` (Gesamtzahl Zutritte) und `sync_pending` (ein neuer Zutritt wird
 abgerufen). Das Archiv wächst über die 100 Einträge im Attribut hinaus weiter.
+`openings` enthält die neuesten 20 Öffnungen ohne Person (Lock Ultra Max:
+`button`, `manual` für den Knauf, `app`) mit `source_name`, `action_name`,
+`timestamp` und `time`.
 
 Sobald HA eine Entriegelung erkennt, startet ein kleiner Bluetooth-Abruf.
 Verzögert verfügbare Einträge werden erneut abgefragt. Eine eigene Automation
@@ -261,6 +270,11 @@ Es enthält `user_name`, `user_id`, `timestamp` und `entity_id`. Bei mehreren
 Schlössern nach `entity_id` filtern. Alternativ auf Änderungen des Attributs
 **`last_access_time`** reagieren. Der Name allein ändert sich bei zwei
 Öffnungen derselben Person nicht.
+
+**`switchbot_lock_logs_opening`** wird bei einer Live-Öffnung ohne Person
+ausgelöst, etwa von innen mit der Taste am Schloss. `source_name` ist `button`,
+`manual` (Knauf) oder `app` (App oder Home Assistant). In der Aktivität erscheint
+sie nicht.
 
 Unter **Entwicklerwerkzeuge → Aktionen** stehen bereit:
 

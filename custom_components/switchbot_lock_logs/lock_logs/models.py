@@ -25,6 +25,14 @@ ULTRA_MAX_KEY_FACTOR = 10000
 MAX_USER_ID = max(ULTRA_MAX_METHODS) * ULTRA_MAX_KEY_FACTOR + ULTRA_MAX_KEY_FACTOR - 1
 # Source names that identify a person; everything else stays a raw event.
 CREDENTIAL_SOURCES = frozenset({"fingerprint", *ULTRA_MAX_METHODS.values()})
+# Lock Ultra Max openings without a credential, named by the action byte on the
+# same (2, x, 0) unlock and (1, x, 64) unlatch sequence. The SwitchBot app shows
+# 22 as the lock's own button; the knob (16) and app or Home Assistant (1)
+# are predicted from the surrounding lock records.
+ULTRA_MAX_OPENINGS = {22: "button", 16: "manual", 1: "app"}
+ULTRA_MAX_APP_CONFIRMED_OPENINGS = frozenset({22})
+# Source names of openings that carry no person, e.g. from inside.
+OPENING_SOURCES = frozenset({"button", "manual", "app"})
 
 
 @dataclass(frozen=True, slots=True)
@@ -70,7 +78,27 @@ class LogEntry:
         return result
 
     def _lock_ultra_max_labels(self, result: dict[str, Any]) -> dict[str, Any]:
-        """Label the keypad credential opening sequence of the Ultra Max only."""
+        """Label the Ultra Max openings, with and without a keypad credential."""
+        step = {(2, 0): "unlock", (1, 64): "unlatch"}.get((self.source, self.value))
+        if (
+            step is not None
+            and self.action in ULTRA_MAX_OPENINGS
+            and self.user_id is None
+            and not self.payload.strip("0")
+        ):
+            result.update(
+                action_name=step,
+                source_name=ULTRA_MAX_OPENINGS[self.action],
+                result="success",
+                interpretation="lock_ultra_max_app_confirmed"
+                if self.action in ULTRA_MAX_APP_CONFIRMED_OPENINGS
+                else "lock_ultra_max_predicted",
+                user_id_interpretation=None,
+                credential_type=None,
+                credential_id=None,
+                credential_hex=None,
+            )
+            return result
         action = {
             (2, 15, 0): "unlock",
             (1, 15, 64): "unlatch",

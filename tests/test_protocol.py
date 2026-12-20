@@ -134,8 +134,13 @@ def test_ultra_max_keypad_byte_is_not_part_of_the_key(keypad):
 @pytest.mark.parametrize(
     "body",
     [
-        "00021600000000000000",  # unlock with the lock's own button
-        "00011640000000000000",  # unlatch with the lock's own button
+        "00021600450601000000",  # credential bytes on the button opening
+        "00021600000000000100",  # payload on the button opening
+        "00011620000000000000",  # partial lock with the button
+        "00011600000000000000",  # lock with the button
+        "00011020000000000000",  # partial lock with the knob
+        "00010100000000000000",  # lock from the app
+        "00011640450601000000",  # credential bytes on the button unlatch
         "00038000000000000000",  # door opened
         "00030000000000000000",  # door closed
         "00011220000000000000",  # lock after the door closed
@@ -166,6 +171,67 @@ def test_ultra_max_other_records_stay_out_of_accesses(body):
     assert data["source_name"].startswith("unknown_")
     assert data["action_name"].startswith("unknown_event_")
     assert fingerprint_accesses([record]) == []
+
+
+@pytest.mark.parametrize(
+    ("body", "action", "source", "interpretation"),
+    [
+        ("00021600000000000000", "unlock", "button", "lock_ultra_max_app_confirmed"),
+        ("00011640000000000000", "unlatch", "button", "lock_ultra_max_app_confirmed"),
+        ("00021000000000000000", "unlock", "manual", "lock_ultra_max_predicted"),
+        ("00011040000000000000", "unlatch", "manual", "lock_ultra_max_predicted"),
+        ("00020100000000000000", "unlock", "app", "lock_ultra_max_predicted"),
+        ("00010140000000000000", "unlatch", "app", "lock_ultra_max_predicted"),
+    ],
+)
+def test_ultra_max_openings_without_credential(body, action, source, interpretation):
+    from custom_components.switchbot_lock_logs.access import (
+        fingerprint_accesses,
+        is_opening,
+        openings,
+    )
+
+    record = parse_response(
+        bytes.fromhex("016553f100" + body), "door", "lock_ultra_max"
+    )
+    data = record.as_dict({"0": "Assigned name"})
+    assert record.user_id is None
+    assert data["user_name"] is None
+    assert (data["action_name"], data["source_name"]) == (action, source)
+    assert data["interpretation"] == interpretation
+    assert data["result"] == "success"
+    assert data["credential_type"] is None
+    assert is_opening(record)
+    assert openings([record]) == [record]
+    # Openings never name a person or enter the access history.
+    assert fingerprint_accesses([record]) == []
+    # Model-specific: other models keep their own labels.
+    assert (
+        parse_response(bytes.fromhex("016553f100" + body), "door", "lock_ultra")
+        .as_dict({})["source_name"]
+        .startswith("unknown_")
+    )
+
+
+def test_ultra_max_opening_unlock_and_unlatch_are_one_opening():
+    from custom_components.switchbot_lock_logs.access import openings
+
+    def record(seconds, header):
+        return parse_response(
+            bytes.fromhex(f"016553f1{seconds:02x}{header}000000000000"),
+            "door",
+            "lock_ultra_max",
+        )
+
+    button = record(0, "00021600")
+    button_unlatch = record(2, "00011640")
+    knob = record(4, "00021000")
+    lone_unlatch = record(60, "00011040")
+    assert openings([lone_unlatch, knob, button_unlatch, button]) == [
+        lone_unlatch,
+        knob,
+        button,
+    ]
 
 
 def test_ultra_max_unlock_and_unlatch_are_one_access_per_person():
